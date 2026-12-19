@@ -44,6 +44,8 @@ const auth =
     next();
   };
 
+app.get("/", (req, res) => res.json({ name: "CaterPro API", status: "ok" }));
+
 app.get("/packages", async (req, res) => {
   const { search = "", category, min, max, sort, page = 1 } = req.query;
   const query = {
@@ -81,20 +83,18 @@ app.get("/packages/:id", async (req, res) => {
       _id: oid(req.params.id),
       hidden: { $ne: true },
     })) ?? fail(404, "Not found");
-  const business = await db
-    .collection("user")
-    .findOne(
-      { _id: oid(pkg.managerId) },
-      {
-        projection: {
-          _id: 0,
-          businessName: 1,
-          description: 1,
-          phone: 1,
-          address: 1,
-        },
+  const business = await db.collection("user").findOne(
+    { _id: oid(pkg.managerId) },
+    {
+      projection: {
+        _id: 0,
+        businessName: 1,
+        description: 1,
+        phone: 1,
+        address: 1,
       },
-    );
+    },
+  );
   res.json({ ...pkg, business });
 });
 
@@ -193,12 +193,10 @@ app.patch(
       { $set: { status } },
     );
     if (manager)
-      await db
-        .collection("notifications")
-        .insertOne({
-          userId: booking.customerId,
-          text: `${booking.packageName}: ${status}`,
-        });
+      await db.collection("notifications").insertOne({
+        userId: booking.customerId,
+        text: `${booking.packageName}: ${status}`,
+      });
     res.json({ ok: true });
   },
 );
@@ -284,12 +282,10 @@ app.post("/payments/verify", auth("customer"), async (req, res) => {
     { _id: booking._id, paymentStatus: { $ne: "Refunded" } },
     { $set: { paymentStatus: "Paid" } },
   );
-  await db
-    .collection("notifications")
-    .insertOne({
-      userId: req.user.id,
-      text: `${booking.packageName}: payment successful`,
-    });
+  await db.collection("notifications").insertOne({
+    userId: req.user.id,
+    text: `${booking.packageName}: payment successful`,
+  });
   res.json({ ok: true });
 });
 
@@ -300,5 +296,10 @@ app.use((err, req, res, next) =>
     .status(err.status || 500)
     .json({ message: err.status ? err.message : "Server error" }),
 );
-await payments.createIndex({ transactionId: 1 }, { unique: true });
-app.listen(PORT, () => console.log(`API running on ${PORT}`));
+payments
+  .createIndex({ transactionId: 1 }, { unique: true })
+  .catch((e) => console.error(e.message));
+// Vercel runs the exported app as a serverless function, so only listen locally
+if (!process.env.VERCEL)
+  app.listen(PORT, () => console.log(`API running on ${PORT}`));
+export default app;
